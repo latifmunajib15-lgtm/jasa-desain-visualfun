@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Jasa Desain Grafis — Portfolio</title>
+  <style>
+    :root{
+      --bg:#FFF9FB;
+      --card:#ffffff;
+      --muted:#7b6f77;
+      --accent:#e8dff2;
+      --primary:#6b4ca6;
+      --radius:16px;
+      font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,var(--bg),#fff);color:#2b2b2b}
+    .container{max-width:960px;margin:36px auto;padding:28px}
+    header{display:flex;gap:20px;align-items:center}
+    .logo{width:68px;height:68px;border-radius:12px;background:linear-gradient(135deg,var(--accent),#fff);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--primary);font-size:20px}
+    h1{font-size:28px;margin:0}
+    p.lead{color:var(--muted);margin:6px 0 18px}
+
+    .hero{display:flex;gap:28px;align-items:center}
+    .hero .cta{margin-top:12px}
+    .btn{display:inline-block;padding:10px 16px;border-radius:12px;background:var(--primary);color:white;text-decoration:none;font-weight:600}
+    .btn.ghost{background:transparent;border:1px solid #eee;color:var(--primary)}
+
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px;margin-top:22px}
+    .card{background:var(--card);border-radius:12px;padding:12px;box-shadow:0 6px 18px rgba(107,76,166,0.06);display:flex;flex-direction:column;gap:10px}
+    .thumb{height:150px;border-radius:10px;background:#f6f3f8;background-size:cover;background-position:center}
+    .title{font-weight:700}
+    .desc{color:var(--muted);font-size:14px}
+    .meta{display:flex;justify-content:space-between;align-items:center}
+    .price{font-weight:700;color:var(--primary)}
+
+    footer{margin-top:26px;color:var(--muted);font-size:13px}
+
+    /* responsive */
+    @media(max-width:700px){
+      .hero{flex-direction:column;align-items:flex-start}
+      .thumb{height:140px}
+    }
+
+    /* small loader */
+    .loader{height:6px;background:#f0edf6;border-radius:6px;overflow:hidden}
+    .loader .bar{height:100%;width:0;background:linear-gradient(90deg,var(--primary),#a27be0)}
+
+    .empty{padding:28px;border-radius:12px;background:#fffefc;border:1px dashed #f0e6f4;color:var(--muted)}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="logo">DF</div>
+      <div>
+        <h1>Jasa Desain Grafis</h1>
+        <p class="lead">Portfolio otomatis — isi Google Sheet, halaman ini akan update sendiri. Minimalis, pastel, elegan.</p>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div style="flex:1">
+        <div style="display:flex;gap:8px;align-items:center">
+          <div class="loader" style="flex:1"><div class="bar" id="progress"></div></div>
+        </div>
+        <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">
+          <a class="btn" id="openSheet" href="#">Buka Google Sheet</a>
+          <a class="btn ghost" id="editTemplate" href="#">Edit Template</a>
+        </div>
+      </div>
+      <div style="width:260px; text-align:right">
+        <div style="font-size:13px;color:var(--muted)">Order cepat</div>
+        <a class="btn" id="quickWA" href="#" target="_blank">Chat WhatsApp</a>
+      </div>
+    </section>
+
+    <main>
+      <div id="portfolio" class="grid"></div>
+      <div id="empty" class="empty" style="display:none;margin-top:12px">Belum ada portofolio. Isi Google Sheet sesuai format lalu publish.</div>
+    </main>
+
+    <footer>
+      Template otomatis: ambil data dari Google Sheet. Testimoni dikosongkan sesuai permintaan.
+    </footer>
+  </div>
+
+  <script>
+    /***** CONFIG: GANTI INI SESUAI ****************/
+      const SHEET_ID = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ4XC_yzylnZfU2ruUTeMlvfIlY8w7jJwS_HqwdC15HDn-9fj_f6NWVCK8Ziz2aCmQENmWDXY8e4lPK/pubhtml?gid=0&single=true'; // <-- ganti
+    const SHEET_NAME = 'Sheet1'; // nama sheet jika bukan Sheet1 ganti
+    const DEFAULT_WA_NUMBER = '6288214633664'; // nomor WA tanpa +, contoh: 6281234567890
+    const OPEN_SHEET_LINK = `https://docs.google.com/spreadsheets/d/${SHEET_ID}`;
+    /***********************************************/
+
+    document.getElementById('openSheet').href = OPEN_SHEET_LINK;
+    document.getElementById('editTemplate').addEventListener('click', ()=>alert('Template ini responsif. Untuk kustom warna/font, edit file HTML.'));
+
+    // utility: parse google viz json
+    function parseGviz(text){
+      // response looks like: /*O_o*/\ngoogle.visualization.Query.setResponse(...big JSON...)
+      const match = text.match(/google\.visualization\.Query\.setResponse\((.*)\)/s);
+      if(!match) return null;
+      return JSON.parse(match[1]);
+    }
+
+    // build wa link
+    function waLinkFromRow(row){
+      // prefer explicit 'wa' column if provided
+      if(row.wa && row.wa.trim()) return row.wa;
+      const phone = row.phone || DEFAULT_WA_NUMBER;
+      const text = encodeURIComponent(`Halo, saya mau order: ${row.name || 'Desain'}`);
+      return `https://wa.me/${phone}?text=${text}`;
+    }
+
+    // transform table format into simpler rows
+    function toRows(table){
+      const cols = table.cols.map(c=>c.label.trim().toLowerCase());
+      const rows = table.rows.map(r=>{
+        const obj = {};
+        r.c.forEach((cell,i)=>{
+          const key = cols[i] || ('col'+i);
+          obj[key] = cell && cell.v ? String(cell.v) : '';
+        });
+        return obj;
+      });
+      return rows;
+    }
+
+    // render
+    function renderItems(items){
+      const wrap = document.getElementById('portfolio');
+      const empty = document.getElementById('empty');
+      wrap.innerHTML='';
+      if(!items || items.length===0){ empty.style.display='block'; return; }
+      empty.style.display='none';
+      items.forEach(it=>{
+        const div = document.createElement('div'); div.className='card';
+        const thumb = document.createElement('div'); thumb.className='thumb';
+        if(it.image) thumb.style.backgroundImage = `url(${it.image})`;
+        else thumb.style.display='flex', thumb.style.alignItems='center', thumb.style.justifyContent='center', thumb.textContent='No image';
+        const title = document.createElement('div'); title.className='title'; title.textContent = it.name || 'Untitled';
+        const desc = document.createElement('div'); desc.className='desc'; desc.textContent = it.deskripsi || it.description || '';
+        const meta = document.createElement('div'); meta.className='meta';
+        const price = document.createElement('div'); price.className='price'; price.textContent = it.harga ? `Rp ${it.harga}` : 'Harga: -';
+        const order = document.createElement('a'); order.className='btn'; order.href = waLinkFromRow(it); order.target='_blank'; order.textContent='Order via WA';
+        meta.appendChild(price); meta.appendChild(order);
+        div.appendChild(thumb); div.appendChild(title); div.appendChild(desc); div.appendChild(meta);
+        wrap.appendChild(div);
+      });
+    }
+
+    // progress bar helper
+    function setProgress(p){ document.getElementById('progress').style.width = Math.min(100,Math.max(0,p*100)) + '%'; }
+
+    // fetch sheet via gviz
+    async function fetchSheet(){
+      try{
+        setProgress(0.1);
+        const url = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(SHEET_NAME)}`;
+        const res = await fetch(url);
+        setProgress(0.4);
+        const text = await res.text();
+        setProgress(0.7);
+        const parsed = parseGviz(text);
+        if(!parsed) throw new Error('Gagal parse response, pastikan sheet di-publish (File > Publish to web)');
+        const rows = toRows(parsed.table);
+        // normalize keys: try map common headers to expected field names
+        const mapped = rows.map(r=>({
+          name: r['nama project'] || r['name'] || r['judul'] || r['title'] || r['project'] || r['nama'] || '',
+          deskripsi: r['deskripsi'] || r['description'] || r['desc'] || '',
+          harga: r['harga'] || r['price'] || r['cost'] || '',
+          image: r['gambar'] || r['image'] || r['img'] || r['link gambar'] || '',
+          wa: r['link order wa'] || r['wa'] || r['whatsapp'] || '',
+          phone: r['phone'] || r['nomor'] || ''
+        }));
+        setProgress(1);
+        return mapped;
+      }catch(err){
+        console.error(err);
+        alert('Error ambil data dari Google Sheet. Cek console atau pastikan Sheet "Published to web" dan SHEET_ID benar.');
+        setProgress(0);
+        return [];
+      }
+    }
+
+    // init
+    (async ()=>{
+      // if user forgot ganti SHEET_ID, show hint
+      if(https://docs.google.com/spreadsheets/d/e/2PACX-1vQ4XC_yzylnZfU2ruUTeMlvfIlY8w7jJwS_HqwdC15HDn-9fj_f6NWVCK8Ziz2aCmQENmWDXY8e4lPK/pubhtml?gid=0&single=true.includes('GANTI')){
+        alert('Silakan edit file HTML: ganti konstanta SHEET_ID dengan ID Google Sheet kamu. Juga pastikan file di File > Publish to web.');
+      }
+      const items = await fetchSheet();
+      renderItems(items);
+      // set quick WA link to default
+      document.getElementById('quickWA').href = `https://wa.me/${DEFAULT_WA_NUMBER}`;
+    })();
+  </script>
+</body>
+</html>
